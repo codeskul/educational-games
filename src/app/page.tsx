@@ -1,12 +1,15 @@
 "use client";
 
-import React, { useMemo, useState } from "react";
+import React, { useEffect, useMemo, useState } from "react";
 import Link from "next/link";
-import { Volume2, VolumeX, Sparkles, Star, Play } from "lucide-react";
+import { Volume2, VolumeX, Sparkles, Star, Play, Trophy, UserRound } from "lucide-react";
 import { getPublishedGames, type GameMetadata } from "@/config/gamesRegistry";
-import { useGameStore, type AgeGroup } from "@/store/useGameStore";
+import { useGameStore, type AgeGroup, loadStudentLocal } from "@/store/useGameStore";
 import { speakText, stopSpeaking } from "@/components/game-shell/VoicePrompt";
+import { StudentPickerModal } from "@/components/StudentPickerModal";
+import { VoicePickerButton } from "@/components/VoicePickerButton";
 import { sfx } from "@/lib/soundEffects";
+import type { StudentProfile } from "@/types/student";
 
 type FilterOption = "All" | AgeGroup;
 
@@ -15,13 +18,37 @@ const FILTER_PILLS: { label: FilterOption; emoji: string; color: string }[] = [
   { label: "KG", emoji: "🧸", color: "bg-pink-500 border-pink-300 text-white" },
   { label: "Std 1", emoji: "🚀", color: "bg-violet-500 border-violet-300 text-white" },
   { label: "Std 2", emoji: "🌟", color: "bg-emerald-500 border-emerald-300 text-white" },
+  { label: "Std 3", emoji: "🍕", color: "bg-amber-500 border-amber-300 text-white" },
+  { label: "Std 4", emoji: "🪐", color: "bg-indigo-500 border-indigo-300 text-white" },
+  { label: "Std 5", emoji: "🔬", color: "bg-teal-500 border-teal-300 text-white" },
 ];
 
 export default function GameLobbyPage() {
   const [selectedFilter, setSelectedFilter] = useState<FilterOption>("All");
+  const [pickerOpen, setPickerOpen] = useState(false);
+
   const isMuted = useGameStore((s) => s.isMuted);
   const toggleMute = useGameStore((s) => s.toggleMute);
   const stars = useGameStore((s) => s.stars);
+  const activeStudent = useGameStore((s) => s.activeStudent);
+  const setActiveStudent = useGameStore((s) => s.setActiveStudent);
+
+  // Hydrate saved student on load, or pop up "Who's Playing?" modal
+  useEffect(() => {
+    const cached = loadStudentLocal();
+    if (cached) {
+      setActiveStudent(cached);
+    } else {
+      setPickerOpen(true);
+    }
+  }, [setActiveStudent]);
+
+  const handleSelectStudent = (student: StudentProfile) => {
+    setActiveStudent(student);
+    setSelectedFilter(student.grade);
+    setPickerOpen(false);
+    speakText(`Welcome, ${student.name}!`, isMuted);
+  };
 
   const publishedGames = useMemo(() => getPublishedGames(), []);
 
@@ -64,17 +91,57 @@ export default function GameLobbyPage() {
                 WonderPlay 3D
               </h1>
               <p className="text-base sm:text-lg font-bold text-sky-800">
-                Tap a game to play &amp; learn!
+                CBSE Learning Games • KG to Std 5
               </p>
             </div>
           </div>
 
-          <div className="flex items-center gap-3">
+          <div className="flex flex-wrap items-center gap-2.5 sm:gap-3">
+            {/* Active Student / Switch Player Button */}
+            <button
+              type="button"
+              onClick={() => {
+                sfx.unlock();
+                sfx.playPop();
+                setPickerOpen(true);
+              }}
+              className="flex items-center gap-2 rounded-full bg-white hover:bg-amber-50 px-4 py-2.5 text-slate-800 font-black shadow-md border-2 border-sky-200 active:scale-95 transition-all cursor-pointer"
+            >
+              {activeStudent ? (
+                <>
+                  <span className="text-2xl">{activeStudent.avatarEmoji}</span>
+                  <span className="text-base">{activeStudent.name}</span>
+                  <span className="rounded-full bg-sky-100 text-sky-800 px-2 py-0.5 text-xs">
+                    {activeStudent.grade}
+                  </span>
+                </>
+              ) : (
+                <>
+                  <UserRound className="w-5 h-5 text-sky-600" />
+                  <span className="text-base">Pick Student</span>
+                </>
+              )}
+            </button>
+
+            {/* Progress Dashboard Link */}
+            <Link
+              href="/progress"
+              onClick={() => sfx.playPop()}
+              aria-label="View student progress"
+              className="flex items-center gap-1.5 rounded-full bg-indigo-500 hover:bg-indigo-600 px-4 py-3 text-white font-extrabold shadow-md border-2 border-indigo-300 active:scale-95 transition-all"
+            >
+              <Trophy className="w-5 h-5" />
+              <span className="hidden sm:inline">Progress</span>
+            </Link>
+
             {/* Session Star Counter */}
             <div className="flex items-center gap-2 rounded-full bg-amber-400 px-5 py-3 text-amber-950 font-black shadow-md border-2 border-amber-200">
               <Star className="w-6 h-6 fill-white text-white" />
               <span className="text-xl">{stars}</span>
             </div>
+
+            {/* Free Voice Picker */}
+            <VoicePickerButton />
 
             {/* Lobby Mute Toggle */}
             <button
@@ -233,6 +300,13 @@ export default function GameLobbyPage() {
           )}
         </section>
       </div>
+
+      <StudentPickerModal
+        isOpen={pickerOpen}
+        canClose={Boolean(activeStudent)}
+        onClose={() => setPickerOpen(false)}
+        onSelect={handleSelectStudent}
+      />
     </main>
   );
 }

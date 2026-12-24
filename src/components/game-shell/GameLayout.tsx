@@ -2,6 +2,7 @@
 
 import React, { useEffect, useRef } from "react";
 import Link from "next/link";
+import { useParams } from "next/navigation";
 import { Canvas } from "@react-three/fiber";
 import {
   ArrowLeft,
@@ -24,6 +25,7 @@ interface GameLayoutProps {
   cameraFov?: number;
   skyColor?: string;
   headerExtra?: React.ReactNode;
+  overlayAction?: React.ReactNode;
 }
 
 export function GameLayout({
@@ -33,6 +35,7 @@ export function GameLayout({
   cameraFov = 46,
   skyColor = "#bae6fd",
   headerExtra,
+  overlayAction,
 }: GameLayoutProps) {
   const stars = useGameStore((s) => s.stars);
   const round = useGameStore((s) => s.round);
@@ -45,12 +48,20 @@ export function GameLayout({
   const unlockAudio = useGameStore((s) => s.unlockAudio);
   const triggerReplayVoice = useGameStore((s) => s.triggerReplayVoice);
   const setActiveGameTitle = useGameStore((s) => s.setActiveGameTitle);
+  const setActiveGameSlug = useGameStore((s) => s.setActiveGameSlug);
+  const hydrateStudent = useGameStore((s) => s.hydrateStudent);
+  const activeStudent = useGameStore((s) => s.activeStudent);
   const resetSession = useGameStore((s) => s.resetSession);
 
+  const params = useParams<{ slug?: string }>();
   const glRef = useRef<THREE.WebGLRenderer | null>(null);
 
   useEffect(() => {
+    hydrateStudent();
     setActiveGameTitle(title);
+    if (params?.slug) {
+      setActiveGameSlug(params.slug);
+    }
     return () => {
       stopSpeaking();
       resetSession();
@@ -60,7 +71,7 @@ export function GameLayout({
         glRef.current = null;
       }
     };
-  }, [title, setActiveGameTitle, resetSession]);
+  }, [title, params?.slug, hydrateStudent, setActiveGameTitle, setActiveGameSlug, resetSession]);
 
   const handleStartTap = () => {
     sfx.unlock();
@@ -142,8 +153,17 @@ export function GameLayout({
           </div>
         )}
 
-        {/* Right: Star Counter, Replay Audio, Mute Toggle */}
+        {/* Right: Active Student Badge, Star Counter, Replay Audio, Mute Toggle */}
         <div className="pointer-events-auto flex items-center gap-2 sm:gap-3">
+          {activeStudent && (
+            <div className="hidden sm:flex items-center gap-1.5 rounded-full bg-white/90 px-3.5 py-2 shadow-md border-2 border-white">
+              <span className="text-xl">{activeStudent.avatarEmoji}</span>
+              <span className="text-sm font-black text-slate-800">
+                {activeStudent.name}
+              </span>
+            </div>
+          )}
+
           {/* Star Counter */}
           <div
             aria-label={`${stars} stars earned`}
@@ -183,6 +203,13 @@ export function GameLayout({
           </button>
         </div>
       </header>
+
+      {/* Optional Game-Specific Floating Action Button above Speech Banner */}
+      {audioUnlocked && overlayAction && (
+        <div className="pointer-events-none fixed bottom-20 left-0 right-0 z-20 flex justify-center px-4">
+          <div className="pointer-events-auto">{overlayAction}</div>
+        </div>
+      )}
 
       {/* Bottom Speech Bubble Banner (Non-blocking, clickable to replay) */}
       {audioUnlocked && currentInstruction && (
