@@ -127,7 +127,7 @@ export function VoicePrompt() {
   const currentSpeechText = useGameStore((s) => s.currentSpeechText);
   const currentInstruction = useGameStore((s) => s.currentInstruction);
   const voiceTriggerCount = useGameStore((s) => s.voiceTriggerCount);
-  const isMuted = useGameStore((s) => s.isMuted);
+  const isVoiceMuted = useGameStore((s) => s.isVoiceMuted);
   const audioUnlocked = useGameStore((s) => s.audioUnlocked);
   const preferredVoiceURI = useGameStore((s) => s.preferredVoiceURI);
   const lastTriggerRef = useRef(0);
@@ -149,13 +149,13 @@ export function VoicePrompt() {
     if (!audioUnlocked) return;
     if (voiceTriggerCount > 0 && voiceTriggerCount !== lastTriggerRef.current) {
       lastTriggerRef.current = voiceTriggerCount;
-      speakText(currentSpeechText || currentInstruction, isMuted, preferredVoiceURI);
+      speakText(currentSpeechText || currentInstruction, isVoiceMuted, preferredVoiceURI);
     }
   }, [
     voiceTriggerCount,
     currentSpeechText,
     currentInstruction,
-    isMuted,
+    isVoiceMuted,
     audioUnlocked,
     preferredVoiceURI,
   ]);

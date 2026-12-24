@@ -2,15 +2,51 @@
 
 import React, { useEffect, useState } from "react";
 import Link from "next/link";
-import { ArrowLeft, Star, Trophy, Loader2 } from "lucide-react";
+import { ArrowLeft, Star, Trophy, Loader2, RotateCcw } from "lucide-react";
 import { getPublishedGames } from "@/config/gamesRegistry";
+import { useGameStore } from "@/store/useGameStore";
 import type { StudentProfile } from "@/types/student";
 
 export default function ProgressDashboardPage() {
   const [students, setStudents] = useState<StudentProfile[]>([]);
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState<string | null>(null);
+  const [resettingKey, setResettingKey] = useState<string | null>(null);
+  const activeStudent = useGameStore((s) => s.activeStudent);
+  const setActiveStudent = useGameStore((s) => s.setActiveStudent);
   const games = getPublishedGames();
+
+  const handleResetStudentGame = async (
+    student: StudentProfile,
+    gameSlug: string,
+    gameTitle: string
+  ) => {
+    const ok = window.confirm(
+      `Reset ${gameTitle} progress for ${student.name}?`
+    );
+    if (!ok) return;
+
+    const key = `${student._id}:${gameSlug}`;
+    setResettingKey(key);
+    try {
+      const res = await fetch(
+        `/api/students/${student._id}/progress?gameSlug=${encodeURIComponent(gameSlug)}`,
+        { method: "DELETE" }
+      );
+      if (!res.ok) throw new Error("Reset failed");
+      const data = (await res.json()) as { student: StudentProfile };
+      setStudents((prev) =>
+        prev.map((s) => (s._id === student._id ? data.student : s))
+      );
+      if (activeStudent?._id === student._id) {
+        setActiveStudent(data.student);
+      }
+    } catch {
+      alert("Could not reset progress. Please try again.");
+    } finally {
+      setResettingKey(null);
+    }
+  };
 
   useEffect(() => {
     fetch("/api/students", { cache: "no-store" })
@@ -114,13 +150,25 @@ export default function ProgressDashboardPage() {
                           className="px-4 py-4 text-center font-bold text-slate-700"
                         >
                           {entry ? (
-                            <span className="inline-flex flex-col leading-tight">
+                            <span className="inline-flex flex-col items-center leading-tight gap-1">
                               <span className="text-amber-600 font-black">
                                 ⭐ {entry.stars}
                               </span>
                               <span className="text-xs text-slate-400">
                                 {entry.rounds} rounds
                               </span>
+                              <button
+                                type="button"
+                                disabled={resettingKey === `${student._id}:${g.slug}`}
+                                onClick={() =>
+                                  handleResetStudentGame(student, g.slug, g.title)
+                                }
+                                title={`Reset ${g.title} for ${student.name}`}
+                                className="inline-flex items-center gap-1 rounded-full bg-slate-100 hover:bg-rose-100 text-slate-500 hover:text-rose-700 px-2 py-0.5 text-[10px] font-black transition-colors disabled:opacity-50 cursor-pointer"
+                              >
+                                <RotateCcw className="w-2.5 h-2.5" />
+                                <span>Reset</span>
+                              </button>
                             </span>
                           ) : (
                             <span className="text-slate-300">—</span>

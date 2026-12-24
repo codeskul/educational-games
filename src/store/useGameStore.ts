@@ -8,6 +8,36 @@ export type AgeGroup = "KG" | "Std 1" | "Std 2" | "Std 3" | "Std 4" | "Std 5";
 const STUDENT_STORAGE_KEY = "wonderplay_active_student_v1";
 const VOICE_STORAGE_KEY = "wonderplay_preferred_voice_uri_v1";
 const GUEST_PROGRESS_KEY = "wonderplay_guest_progress_v1";
+const AUDIO_PREFS_KEY = "wonderplay_audio_prefs_v1";
+
+function loadAudioPrefsLocal(): { isSfxMuted: boolean; isVoiceMuted: boolean } {
+  if (typeof window === "undefined") {
+    return { isSfxMuted: false, isVoiceMuted: false };
+  }
+  try {
+    const raw = window.localStorage.getItem(AUDIO_PREFS_KEY);
+    if (!raw) return { isSfxMuted: false, isVoiceMuted: false };
+    const parsed = JSON.parse(raw) as Partial<{ isSfxMuted: boolean; isVoiceMuted: boolean }>;
+    return {
+      isSfxMuted: Boolean(parsed.isSfxMuted),
+      isVoiceMuted: Boolean(parsed.isVoiceMuted),
+    };
+  } catch {
+    return { isSfxMuted: false, isVoiceMuted: false };
+  }
+}
+
+function saveAudioPrefsLocal(isSfxMuted: boolean, isVoiceMuted: boolean) {
+  if (typeof window === "undefined") return;
+  try {
+    window.localStorage.setItem(
+      AUDIO_PREFS_KEY,
+      JSON.stringify({ isSfxMuted, isVoiceMuted })
+    );
+  } catch {
+    // Ignore storage errors
+  }
+}
 
 export type GuestProgressMap = Record<string, { rounds: number; stars: number; lastPlayedAt: string }>;
 
@@ -83,7 +113,9 @@ export interface GameState {
   // Session stats
   stars: number;
   round: number;
-  isMuted: boolean;
+  isMuted: boolean; // Kept in sync with isVoiceMuted for backwards compatibility
+  isSfxMuted: boolean;
+  isVoiceMuted: boolean;
   audioUnlocked: boolean;
   preferredVoiceURI: string | null;
 
@@ -98,12 +130,16 @@ export interface GameState {
   setActiveStudent: (student: StudentProfile | null) => void;
   setActiveGameSlug: (slug: string) => void;
   hydrateStudent: () => void;
+  hydrateAudioPrefs: () => void;
   refreshActiveStudent: () => Promise<void>;
   resumeRoundForGame: (slug: string) => number;
+  resetGameProgress: (slug: string) => Promise<void>;
   addStar: (count?: number) => void;
   nextRound: () => void;
   resetSession: () => void;
   toggleMute: () => void;
+  toggleSfxMute: () => void;
+  toggleVoiceMute: () => void;
   setMuted: (muted: boolean) => void;
   setPreferredVoiceURI: (uri: string | null) => void;
   unlockAudio: () => void;
@@ -120,6 +156,8 @@ export const useGameStore = create<GameState>((set, get) => ({
   stars: 0,
   round: 1,
   isMuted: false,
+  isSfxMuted: false,
+  isVoiceMuted: false,
   audioUnlocked: false,
   preferredVoiceURI: null,
 
@@ -144,6 +182,15 @@ export const useGameStore = create<GameState>((set, get) => ({
     if (cached && !get().activeStudent) {
       set({ activeStudent: cached, stars: cached.totalStars });
     }
+  },
+
+  hydrateAudioPrefs: () => {
+    const prefs = loadAudioPrefsLocal();
+    set({
+      isSfxMuted: prefs.isSfxMuted,
+      isVoiceMuted: prefs.isVoiceMuted,
+      isMuted: prefs.isVoiceMuted,
+    });
   },
 
   refreshActiveStudent: async () => {
@@ -179,6 +226,60 @@ export const useGameStore = create<GameState>((set, get) => ({
       activeGameSlug: slug,
     });
     return startRound;
+  },
+
+  resetGameProgress: async (slug) => {
+    const state = get();
+    const student = state.activeStudent ?? loadStudentLocal();
+
+    if (student) {
+      const nextGamesPlayed = { ...(student.gamesPlayed ?? {}) };
+      const removedStars = nextGamesPlayed[slug]?.stars ?? 0;
+      delete nextGamesPlayed[slug];
+      const nextTotalStars = Math.max(0, student.totalStars - removedStars);
+
+      const updatedStudent: StudentProfile = {
+        ...student,
+        totalStars: nextTotalStars,
+        gamesPlayed: nextGamesPlayed,
+      };
+      saveStudentLocal(updatedStudent);
+      set({
+        activeStudent: updatedStudent,
+        stars: nextTotalStars,
+        round: state.activeGameSlug === slug ? 1 : state.round,
+      });
+
+      if (student._id) {
+        try {
+          const res = await fetch(
+            `/api/students/${student._id}/progress?gameSlug=${encodeURIComponent(slug)}`,
+            { method: "DELETE" }
+          );
+          if (res.ok) {
+            const data = (await res.json()) as { student?: StudentProfile };
+            if (data.student) {
+              saveStudentLocal(data.student);
+              set({
+                activeStudent: data.student,
+                stars: data.student.totalStars,
+              });
+            }
+          }
+        } catch {
+          // Keep optimistic reset locally if offline
+        }
+      }
+    } else {
+      const guestMap = loadGuestProgressLocal();
+      const removedStars = guestMap[slug]?.stars ?? 0;
+      delete guestMap[slug];
+      saveGuestProgressLocal(guestMap);
+      set({
+        stars: Math.max(0, state.stars - removedStars),
+        round: state.activeGameSlug === slug ? 1 : state.round,
+      });
+    }
   },
 
   addStar: (count = 1) => {
@@ -266,19 +367,38 @@ export const useGameStore = create<GameState>((set, get) => ({
 
   toggleMute: () =>
     set((state) => {
-      const nextMuted = !state.isMuted;
+      const nextMuted = !state.isVoiceMuted;
       if (nextMuted && typeof window !== "undefined" && "speechSynthesis" in window) {
         window.speechSynthesis.cancel();
       }
-      return { isMuted: nextMuted };
+      saveAudioPrefsLocal(state.isSfxMuted, nextMuted);
+      return { isMuted: nextMuted, isVoiceMuted: nextMuted };
+    }),
+
+  toggleSfxMute: () =>
+    set((state) => {
+      const nextSfxMuted = !state.isSfxMuted;
+      saveAudioPrefsLocal(nextSfxMuted, state.isVoiceMuted);
+      return { isSfxMuted: nextSfxMuted };
+    }),
+
+  toggleVoiceMute: () =>
+    set((state) => {
+      const nextVoiceMuted = !state.isVoiceMuted;
+      if (nextVoiceMuted && typeof window !== "undefined" && "speechSynthesis" in window) {
+        window.speechSynthesis.cancel();
+      }
+      saveAudioPrefsLocal(state.isSfxMuted, nextVoiceMuted);
+      return { isVoiceMuted: nextVoiceMuted, isMuted: nextVoiceMuted };
     }),
 
   setMuted: (muted) =>
-    set(() => {
+    set((state) => {
       if (muted && typeof window !== "undefined" && "speechSynthesis" in window) {
         window.speechSynthesis.cancel();
       }
-      return { isMuted: muted };
+      saveAudioPrefsLocal(state.isSfxMuted, muted);
+      return { isMuted: muted, isVoiceMuted: muted };
     }),
 
   setPreferredVoiceURI: (uri) => {

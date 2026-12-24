@@ -149,6 +149,134 @@ export const gamesRegistry: GameMetadata[] = [
     isPublished: true,
     loader: () => import("@/games/utsav-pattern-train-3d"),
   },
+  {
+    id: "color-fill-3d",
+    slug: "color-fill-3d",
+    title: "Color Fill 3D",
+    description:
+      "Pick bright paint colors and tap to color a 3D house, boat, flower, and friendly robot!",
+    voiceSummary:
+      "Color Fill 3D! Pick any paint color and tap the 3D toy parts to paint them!",
+    ageGroup: ["KG", "Std 1", "Std 2"],
+    subject: "Art • Color Fill",
+    thumbnailColor: "from-fuchsia-400 to-pink-500",
+    accentColor: "bg-fuchsia-100 text-fuchsia-900 border-fuchsia-300",
+    emoji: "🎨",
+    isPublished: true,
+    loader: () => import("@/games/color-fill-3d"),
+  },
+  {
+    id: "color-mix-lab-3d",
+    slug: "color-mix-lab-3d",
+    title: "Color Mix Lab 3D",
+    description:
+      "Mix primary paint jars like Red + Yellow and watch them bubble into new colors!",
+    voiceSummary:
+      "Color Mix Lab 3D! Guess what magic new color appears when you mix two paint jars!",
+    ageGroup: ["KG", "Std 1", "Std 2"],
+    subject: "Art & Science • Colors",
+    thumbnailColor: "from-cyan-400 to-indigo-500",
+    accentColor: "bg-cyan-100 text-cyan-900 border-cyan-300",
+    emoji: "🧪",
+    isPublished: true,
+    loader: () => import("@/games/color-mix-lab-3d"),
+  },
+  {
+    id: "memory-garden-3d",
+    slug: "memory-garden-3d",
+    title: "Memory Garden 3D",
+    description:
+      "Flip wooden garden tiles in 3D to match hidden treasure pairs and boost focus!",
+    voiceSummary:
+      "Memory Garden 3D! Flip two tiles at a time to find matching 3D shape pairs!",
+    ageGroup: ["KG", "Std 1", "Std 2", "Std 3"],
+    subject: "Focus • Memory",
+    thumbnailColor: "from-lime-400 to-emerald-600",
+    accentColor: "bg-lime-100 text-lime-900 border-lime-300",
+    emoji: "🧠",
+    isPublished: true,
+    loader: () => import("@/games/memory-garden-3d"),
+  },
+  {
+    id: "rainbow-xylophone-3d",
+    slug: "rainbow-xylophone-3d",
+    title: "Rainbow Xylophone 3D",
+    description:
+      "Play real musical notes on rainbow wooden bars or follow fun melody challenges!",
+    voiceSummary:
+      "Rainbow Xylophone 3D! Listen to the rainbow song and tap the matching music keys!",
+    ageGroup: ["KG", "Std 1", "Std 2"],
+    subject: "Music • Rhythm",
+    thumbnailColor: "from-violet-400 to-amber-400",
+    accentColor: "bg-violet-100 text-violet-900 border-violet-300",
+    emoji: "🎵",
+    isPublished: true,
+    loader: () => import("@/games/rainbow-xylophone-3d"),
+  },
+  {
+    id: "traffic-safety-drive-3d",
+    slug: "traffic-safety-drive-3d",
+    title: "Traffic Safety 3D",
+    description:
+      "Learn real road safety rules! Read the glowing 3D traffic light to help the school bus.",
+    voiceSummary:
+      "Traffic Safety 3D! Look at the red, yellow, or green light and choose stop, wait, or go!",
+    ageGroup: ["KG", "Std 1", "Std 2"],
+    subject: "Safety • Good Habits",
+    thumbnailColor: "from-red-400 to-emerald-500",
+    accentColor: "bg-red-100 text-red-900 border-red-300",
+    emoji: "🚦",
+    isPublished: true,
+    loader: () => import("@/games/traffic-safety-drive-3d"),
+  },
+  {
+    id: "healthy-plate-3d",
+    slug: "healthy-plate-3d",
+    title: "Healthy Plate 3D",
+    description:
+      "Sort yummy 3D foods onto the Everyday Healthy plate or Sometimes Treat plate!",
+    voiceSummary:
+      "Healthy Plate 3D! Sort fruits, veggies, milk, and treats to build healthy eating habits!",
+    ageGroup: ["KG", "Std 1", "Std 2"],
+    subject: "Health • Nutrition",
+    thumbnailColor: "from-green-400 to-lime-500",
+    accentColor: "bg-green-100 text-green-900 border-green-300",
+    emoji: "🥗",
+    isPublished: true,
+    loader: () => import("@/games/healthy-plate-3d"),
+  },
+  {
+    id: "grow-a-plant-3d",
+    slug: "grow-a-plant-3d",
+    title: "Grow a Plant 3D",
+    description:
+      "Plant a seed, add water, give sunlight, and watch your 3D flower sprout and bloom!",
+    voiceSummary:
+      "Grow a Plant 3D! Follow the plant life cycle steps to bloom a colorful flower!",
+    ageGroup: ["KG", "Std 1", "Std 2", "Std 3"],
+    subject: "EVS • Plant Life",
+    thumbnailColor: "from-emerald-400 to-amber-400",
+    accentColor: "bg-emerald-100 text-emerald-900 border-emerald-300",
+    emoji: "🌻",
+    isPublished: true,
+    loader: () => import("@/games/grow-a-plant-3d"),
+  },
+  {
+    id: "hindi-swar-balloon-3d",
+    slug: "hindi-swar-balloon-3d",
+    title: "Hindi Swar Balloon 3D",
+    description:
+      "Pop floating 3D balloons to learn Hindi vowels (अ, आ, इ, ई, उ, ऊ, ए, ओ) with pictures!",
+    voiceSummary:
+      "Hindi Swar Balloon 3D! Tap the floating balloon that matches each Hindi vowel!",
+    ageGroup: ["KG", "Std 1", "Std 2"],
+    subject: "Hindi • स्वर (Swar)",
+    thumbnailColor: "from-orange-400 to-pink-500",
+    accentColor: "bg-orange-100 text-orange-900 border-orange-300",
+    emoji: "🎈",
+    isPublished: true,
+    loader: () => import("@/games/hindi-swar-balloon-3d"),
+  },
 ];
 
 export function getPublishedGames(): GameMetadata[] {

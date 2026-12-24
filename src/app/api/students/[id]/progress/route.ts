@@ -91,3 +91,62 @@ export async function POST(
     );
   }
 }
+
+export async function DELETE(
+  req: NextRequest,
+  context: { params: Promise<{ id: string }> }
+) {
+  try {
+    const { id } = await context.params;
+    if (!ObjectId.isValid(id)) {
+      return NextResponse.json({ error: "Invalid student ID." }, { status: 400 });
+    }
+
+    const url = new URL(req.url);
+    const gameSlug = url.searchParams.get("gameSlug")?.trim();
+    if (!gameSlug) {
+      return NextResponse.json(
+        { error: "Missing gameSlug query parameter." },
+        { status: 400 }
+      );
+    }
+
+    const db = await getDb();
+    const collection = db.collection("students");
+    const existing = await collection.findOne({ _id: new ObjectId(id) });
+
+    if (!existing) {
+      return NextResponse.json({ error: "Student not found." }, { status: 404 });
+    }
+
+    const gameEntry = (
+      existing.gamesPlayed as Record<string, { stars?: number }> | undefined
+    )?.[gameSlug];
+    const starsToRemove = Math.max(0, Number(gameEntry?.stars ?? 0));
+    const currentTotal = Math.max(0, Number(existing.totalStars ?? 0));
+    const nextTotal = Math.max(0, currentTotal - starsToRemove);
+
+    const updated = await collection.findOneAndUpdate(
+      { _id: new ObjectId(id) },
+      {
+        $unset: { [`gamesPlayed.${gameSlug}`]: "" },
+        $set: { totalStars: nextTotal },
+      },
+      { returnDocument: "after" }
+    );
+
+    if (!updated) {
+      return NextResponse.json({ error: "Student not found." }, { status: 404 });
+    }
+
+    return NextResponse.json({
+      student: { ...updated, _id: updated._id.toString() },
+    });
+  } catch (err) {
+    console.error("DELETE /api/students/[id]/progress failed:", err);
+    return NextResponse.json(
+      { error: "Unable to reset game progress." },
+      { status: 500 }
+    );
+  }
+}

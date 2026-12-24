@@ -8,6 +8,8 @@ import {
   ArrowLeft,
   Volume2,
   VolumeX,
+  Mic,
+  MicOff,
   RotateCcw,
   Star,
   Play,
@@ -42,12 +44,15 @@ export function GameLayout({
 }: GameLayoutProps) {
   const stars = useGameStore((s) => s.stars);
   const round = useGameStore((s) => s.round);
-  const isMuted = useGameStore((s) => s.isMuted);
+  const isSfxMuted = useGameStore((s) => s.isSfxMuted);
+  const isVoiceMuted = useGameStore((s) => s.isVoiceMuted);
   const audioUnlocked = useGameStore((s) => s.audioUnlocked);
   const currentInstruction = useGameStore((s) => s.currentInstruction);
   const celebrationMessage = useGameStore((s) => s.celebrationMessage);
 
-  const toggleMute = useGameStore((s) => s.toggleMute);
+  const toggleSfxMute = useGameStore((s) => s.toggleSfxMute);
+  const toggleVoiceMute = useGameStore((s) => s.toggleVoiceMute);
+  const hydrateAudioPrefs = useGameStore((s) => s.hydrateAudioPrefs);
   const unlockAudio = useGameStore((s) => s.unlockAudio);
   const triggerReplayVoice = useGameStore((s) => s.triggerReplayVoice);
   const setActiveGameTitle = useGameStore((s) => s.setActiveGameTitle);
@@ -61,6 +66,7 @@ export function GameLayout({
   const glRef = useRef<THREE.WebGLRenderer | null>(null);
 
   useEffect(() => {
+    hydrateAudioPrefs();
     hydrateStudent();
     setActiveGameTitle(title);
     if (params?.slug) {
@@ -79,6 +85,7 @@ export function GameLayout({
   }, [
     title,
     params?.slug,
+    hydrateAudioPrefs,
     hydrateStudent,
     setActiveGameTitle,
     setActiveGameSlug,
@@ -102,9 +109,18 @@ export function GameLayout({
     triggerReplayVoice();
   };
 
-  const handleToggleMute = () => {
+  const handleToggleSfx = () => {
     sfx.unlock();
-    toggleMute();
+    const wasMuted = isSfxMuted;
+    toggleSfxMute();
+    if (wasMuted) {
+      setTimeout(() => sfx.playPop(), 20);
+    }
+  };
+
+  const handleToggleVoice = () => {
+    sfx.unlock();
+    toggleVoiceMute();
   };
 
   return (
@@ -202,22 +218,44 @@ export function GameLayout({
               <span className="hidden lg:inline text-sm">Hear Again</span>
             </button>
 
-            {/* Mute Toggle */}
+            {/* Game Sound (SFX) Mute Toggle */}
             <button
               type="button"
-              onClick={handleToggleMute}
-              aria-label={isMuted ? "Unmute sound" : "Mute sound"}
-              className={`flex items-center justify-center rounded-full min-w-[44px] min-h-[44px] p-2.5 shadow-lg border-2 active:scale-95 transition-all cursor-pointer ${
-                isMuted
+              onClick={handleToggleSfx}
+              title={isSfxMuted ? "Turn on game sounds" : "Mute game sounds"}
+              aria-label={isSfxMuted ? "Unmute game sounds" : "Mute game sounds"}
+              className={`flex items-center justify-center gap-1 rounded-full min-w-[44px] min-h-[44px] px-2.5 sm:px-3.5 py-2.5 shadow-lg border-2 active:scale-95 transition-all cursor-pointer font-extrabold text-xs ${
+                isSfxMuted
                   ? "bg-rose-500 border-rose-300 text-white"
                   : "bg-white/95 border-slate-200 text-slate-800 hover:bg-slate-50"
               }`}
             >
-              {isMuted ? (
+              {isSfxMuted ? (
                 <VolumeX className="w-5 h-5 stroke-[2.5]" />
               ) : (
                 <Volume2 className="w-5 h-5 text-emerald-600 stroke-[2.5]" />
               )}
+              <span className="hidden lg:inline">SFX</span>
+            </button>
+
+            {/* Person Voice Narration Mute Toggle */}
+            <button
+              type="button"
+              onClick={handleToggleVoice}
+              title={isVoiceMuted ? "Turn on voice narration" : "Mute voice narration"}
+              aria-label={isVoiceMuted ? "Unmute voice narration" : "Mute voice narration"}
+              className={`flex items-center justify-center gap-1 rounded-full min-w-[44px] min-h-[44px] px-2.5 sm:px-3.5 py-2.5 shadow-lg border-2 active:scale-95 transition-all cursor-pointer font-extrabold text-xs ${
+                isVoiceMuted
+                  ? "bg-rose-500 border-rose-300 text-white"
+                  : "bg-white/95 border-slate-200 text-slate-800 hover:bg-slate-50"
+              }`}
+            >
+              {isVoiceMuted ? (
+                <MicOff className="w-5 h-5 stroke-[2.5]" />
+              ) : (
+                <Mic className="w-5 h-5 text-sky-600 stroke-[2.5]" />
+              )}
+              <span className="hidden lg:inline">Voice</span>
             </button>
           </div>
         </div>

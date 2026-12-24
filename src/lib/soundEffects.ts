@@ -1,5 +1,7 @@
 "use client";
 
+import { useGameStore } from "@/store/useGameStore";
+
 /**
  * Lightweight procedural Web Audio API sound effects synthesizer.
  * Zero external audio files required — keeps Vercel bundle tiny and works offline.
@@ -45,6 +47,9 @@ class SoundEffectsManager {
     volume = 0.18,
     delay = 0
   ): void {
+    // Respect independent Game Sound SFX mute toggle
+    if (useGameStore.getState().isSfxMuted) return;
+
     const ctx = this.getContext();
     if (!ctx) return;
 

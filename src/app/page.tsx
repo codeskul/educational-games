@@ -2,7 +2,7 @@
 
 import React, { useEffect, useMemo, useState } from "react";
 import Link from "next/link";
-import { Volume2, VolumeX, Sparkles, Star, Play, Trophy, UserRound } from "lucide-react";
+import { Volume2, VolumeX, Mic, MicOff, Sparkles, Star, Play, Trophy, UserRound, RotateCcw } from "lucide-react";
 import { getPublishedGames, type GameMetadata } from "@/config/gamesRegistry";
 import {
   useGameStore,
@@ -34,15 +34,32 @@ export default function GameLobbyPage() {
   const [pickerOpen, setPickerOpen] = useState(false);
   const [guestProgress, setGuestProgress] = useState<GuestProgressMap>({});
 
-  const isMuted = useGameStore((s) => s.isMuted);
-  const toggleMute = useGameStore((s) => s.toggleMute);
+  const isMuted = useGameStore((s) => s.isVoiceMuted);
+  const isSfxMuted = useGameStore((s) => s.isSfxMuted);
+  const isVoiceMuted = useGameStore((s) => s.isVoiceMuted);
+  const toggleSfxMute = useGameStore((s) => s.toggleSfxMute);
+  const toggleVoiceMute = useGameStore((s) => s.toggleVoiceMute);
+  const hydrateAudioPrefs = useGameStore((s) => s.hydrateAudioPrefs);
   const stars = useGameStore((s) => s.stars);
   const activeStudent = useGameStore((s) => s.activeStudent);
   const setActiveStudent = useGameStore((s) => s.setActiveStudent);
   const refreshActiveStudent = useGameStore((s) => s.refreshActiveStudent);
+  const resetGameProgress = useGameStore((s) => s.resetGameProgress);
+
+  const handleResetGame = async (game: GameMetadata) => {
+    const ok = window.confirm(
+      `Reset progress for ${game.title}? This will restart it from Round 1.`
+    );
+    if (!ok) return;
+    sfx.unlock();
+    sfx.playReturn();
+    await resetGameProgress(game.slug);
+    setGuestProgress(loadGuestProgressLocal());
+  };
 
   // Hydrate saved student (and sync latest progress from MongoDB), or pop up picker
   useEffect(() => {
+    hydrateAudioPrefs();
     setGuestProgress(loadGuestProgressLocal());
     const cached = loadStudentLocal();
     if (cached) {
@@ -51,7 +68,7 @@ export default function GameLobbyPage() {
     } else {
       setPickerOpen(true);
     }
-  }, [setActiveStudent, refreshActiveStudent]);
+  }, [hydrateAudioPrefs, setActiveStudent, refreshActiveStudent]);
 
   const handleSelectStudent = (student: StudentProfile) => {
     setActiveStudent(student);
@@ -179,28 +196,57 @@ export default function GameLobbyPage() {
             {/* Free Voice Picker */}
             <VoicePickerButton />
 
-            {/* Lobby Mute Toggle */}
+            {/* Separate Game Sound (SFX) Toggle */}
             <button
               type="button"
               onClick={() => {
                 sfx.unlock();
-                toggleMute();
+                const wasMuted = isSfxMuted;
+                toggleSfxMute();
+                if (wasMuted) setTimeout(() => sfx.playPop(), 20);
               }}
-              aria-label={isMuted ? "Unmute voice narration" : "Mute voice narration"}
-              className={`flex items-center gap-2 rounded-full px-5 py-3 font-extrabold shadow-md border-2 active:scale-95 transition-all cursor-pointer ${
-                isMuted
+              aria-label={isSfxMuted ? "Unmute game sounds" : "Mute game sounds"}
+              className={`flex items-center gap-1.5 rounded-full px-4 py-3 font-extrabold shadow-md border-2 active:scale-95 transition-all cursor-pointer ${
+                isSfxMuted
                   ? "bg-rose-500 border-rose-300 text-white"
                   : "bg-white border-sky-200 text-slate-800 hover:bg-sky-50"
               }`}
             >
-              {isMuted ? (
+              {isSfxMuted ? (
                 <>
-                  <VolumeX className="w-6 h-6" />
-                  <span className="hidden sm:inline">Muted</span>
+                  <VolumeX className="w-5 h-5" />
+                  <span className="hidden sm:inline">SFX Off</span>
                 </>
               ) : (
                 <>
-                  <Volume2 className="w-6 h-6 text-emerald-600" />
+                  <Volume2 className="w-5 h-5 text-emerald-600" />
+                  <span className="hidden sm:inline">SFX On</span>
+                </>
+              )}
+            </button>
+
+            {/* Separate Person Voice Narration Toggle */}
+            <button
+              type="button"
+              onClick={() => {
+                sfx.unlock();
+                toggleVoiceMute();
+              }}
+              aria-label={isVoiceMuted ? "Unmute voice narration" : "Mute voice narration"}
+              className={`flex items-center gap-1.5 rounded-full px-4 py-3 font-extrabold shadow-md border-2 active:scale-95 transition-all cursor-pointer ${
+                isVoiceMuted
+                  ? "bg-rose-500 border-rose-300 text-white"
+                  : "bg-white border-sky-200 text-slate-800 hover:bg-sky-50"
+              }`}
+            >
+              {isVoiceMuted ? (
+                <>
+                  <MicOff className="w-5 h-5" />
+                  <span className="hidden sm:inline">Voice Off</span>
+                </>
+              ) : (
+                <>
+                  <Mic className="w-5 h-5 text-sky-600" />
                   <span className="hidden sm:inline">Voice On</span>
                 </>
               )}
@@ -346,9 +392,21 @@ export default function GameLobbyPage() {
 
                       {/* Giant Touch-Friendly Play / Resume Button */}
                       {savedRounds > 0 && (
-                        <div className="flex items-center justify-between text-xs font-black text-sky-800 bg-sky-50 border border-sky-200 rounded-xl px-3 py-1.5 mb-2.5">
+                        <div className="flex items-center justify-between gap-2 text-xs font-black text-sky-800 bg-sky-50 border border-sky-200 rounded-xl px-3 py-1.5 mb-2.5">
                           <span>Round {nextRoundNum} next</span>
-                          <span>⭐ {savedStars}</span>
+                          <div className="flex items-center gap-2">
+                            <span>⭐ {savedStars}</span>
+                            <button
+                              type="button"
+                              onClick={() => handleResetGame(game)}
+                              title={`Reset ${game.title} progress`}
+                              aria-label={`Reset ${game.title} progress`}
+                              className="flex items-center gap-1 rounded-full bg-white hover:bg-rose-50 text-slate-500 hover:text-rose-600 border border-slate-200 hover:border-rose-200 px-2 py-0.5 text-[11px] font-black transition-colors cursor-pointer"
+                            >
+                              <RotateCcw className="w-3 h-3" />
+                              <span>Reset</span>
+                            </button>
+                          </div>
                         </div>
                       )}
                       <Link
