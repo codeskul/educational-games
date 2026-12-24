@@ -171,7 +171,7 @@ export default function BridgeBuilderGame({ ageGroup: initialAge }: GameComponen
   return (
     <GameLayout
       title="Bridge Builder 3D"
-      cameraPosition={[0, 4.4, 10.2]}
+      cameraPosition={[0, 4.6, 11.4]}
       cameraFov={46}
       skyColor="#bae6fd"
       headerExtra={levelSelector}

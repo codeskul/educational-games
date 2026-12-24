@@ -7,6 +7,28 @@ export type AgeGroup = "KG" | "Std 1" | "Std 2" | "Std 3" | "Std 4" | "Std 5";
 
 const STUDENT_STORAGE_KEY = "wonderplay_active_student_v1";
 const VOICE_STORAGE_KEY = "wonderplay_preferred_voice_uri_v1";
+const GUEST_PROGRESS_KEY = "wonderplay_guest_progress_v1";
+
+export type GuestProgressMap = Record<string, { rounds: number; stars: number; lastPlayedAt: string }>;
+
+export function loadGuestProgressLocal(): GuestProgressMap {
+  if (typeof window === "undefined") return {};
+  try {
+    const raw = window.localStorage.getItem(GUEST_PROGRESS_KEY);
+    return raw ? (JSON.parse(raw) as GuestProgressMap) : {};
+  } catch {
+    return {};
+  }
+}
+
+function saveGuestProgressLocal(map: GuestProgressMap) {
+  if (typeof window === "undefined") return;
+  try {
+    window.localStorage.setItem(GUEST_PROGRESS_KEY, JSON.stringify(map));
+  } catch {
+    // Ignore storage errors
+  }
+}
 
 export function loadPreferredVoiceLocal(): string | null {
   if (typeof window === "undefined") return null;
@@ -76,6 +98,8 @@ export interface GameState {
   setActiveStudent: (student: StudentProfile | null) => void;
   setActiveGameSlug: (slug: string) => void;
   hydrateStudent: () => void;
+  refreshActiveStudent: () => Promise<void>;
+  resumeRoundForGame: (slug: string) => number;
   addStar: (count?: number) => void;
   nextRound: () => void;
   resetSession: () => void;
@@ -122,16 +146,78 @@ export const useGameStore = create<GameState>((set, get) => ({
     }
   },
 
+  refreshActiveStudent: async () => {
+    const current = get().activeStudent ?? loadStudentLocal();
+    if (!current?._id) return;
+    try {
+      const res = await fetch(`/api/students/${current._id}/progress`, {
+        cache: "no-store",
+      });
+      if (!res.ok) return;
+      const data = (await res.json()) as { student?: StudentProfile };
+      if (data.student) {
+        saveStudentLocal(data.student);
+        set({
+          activeStudent: data.student,
+          stars: data.student.totalStars,
+        });
+      }
+    } catch {
+      // Ignore offline errors — keep cached student
+    }
+  },
+
+  resumeRoundForGame: (slug) => {
+    const student = get().activeStudent ?? loadStudentLocal();
+    const savedRounds = student
+      ? student.gamesPlayed?.[slug]?.rounds ?? 0
+      : loadGuestProgressLocal()[slug]?.rounds ?? 0;
+    const startRound = savedRounds + 1;
+    set({
+      round: startRound,
+      stars: student ? student.totalStars : get().stars,
+      activeGameSlug: slug,
+    });
+    return startRound;
+  },
+
   addStar: (count = 1) => {
     const state = get();
     const student = state.activeStudent;
     const gameSlug = state.activeGameSlug;
+    const now = new Date().toISOString();
 
-    // Optimistic UI update
-    const updatedStudent = student
-      ? { ...student, totalStars: student.totalStars + count }
-      : null;
-    if (updatedStudent) saveStudentLocal(updatedStudent);
+    // Optimistic UI update (including per-game rounds & lastPlayedAt!)
+    let updatedStudent: StudentProfile | null = null;
+    if (student) {
+      const prevEntry = gameSlug ? student.gamesPlayed?.[gameSlug] : undefined;
+      updatedStudent = {
+        ...student,
+        totalStars: student.totalStars + count,
+        lastPlayedAt: now,
+        gamesPlayed: gameSlug
+          ? {
+              ...(student.gamesPlayed ?? {}),
+              [gameSlug]: {
+                stars: (prevEntry?.stars ?? 0) + count,
+                rounds: (prevEntry?.rounds ?? 0) + 1,
+                lastPlayedAt: now,
+              },
+            }
+          : student.gamesPlayed ?? {},
+      };
+      saveStudentLocal(updatedStudent);
+    } else if (gameSlug) {
+      // Guest fallback stored locally so guests can resume too!
+      const guestMap = loadGuestProgressLocal();
+      const prev = guestMap[gameSlug];
+      guestMap[gameSlug] = {
+        stars: (prev?.stars ?? 0) + count,
+        rounds: (prev?.rounds ?? 0) + 1,
+        lastPlayedAt: now,
+      };
+      saveGuestProgressLocal(guestMap);
+    }
 
     set({
       stars: state.stars + count,

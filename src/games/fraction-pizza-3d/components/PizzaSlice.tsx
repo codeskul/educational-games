@@ -13,8 +13,8 @@ interface PizzaSliceProps {
   onToggle: () => void;
 }
 
-const PIZZA_RADIUS = 2.6;
-const SLICE_GAP_ANGLE = 0.028;
+const PIZZA_RADIUS = 2.55;
+const SLICE_GAP_ANGLE = 0.032;
 
 export function PizzaSlice({
   index,
@@ -32,60 +32,97 @@ export function PizzaSlice({
   const endAngle = (index + 1) * sliceAngle - SLICE_GAP_ANGLE / 2;
   const midAngle = (startAngle + endAngle) / 2;
 
-  // Create wedge geometry for cheese & sauce
-  const { cheeseGeo, crustGeo } = useMemo(() => {
-    const wedge = new THREE.Shape();
-    wedge.moveTo(0, 0);
-    wedge.absarc(0, 0, PIZZA_RADIUS - 0.16, startAngle, endAngle, false);
-    wedge.closePath();
+  // Create true pie-wedge geometry (explicitly closed to center (0,0)!)
+  const { sauceGeo, cheeseGeo, crustGeo } = useMemo(() => {
+    const innerR = PIZZA_RADIUS - 0.16;
+    const sauceR = PIZZA_RADIUS - 0.08;
 
-    const cheeseGeometry = new THREE.ExtrudeGeometry(wedge, {
-      depth: 0.22,
+    const buildWedgeShape = (r: number) => {
+      const shape = new THREE.Shape();
+      const segs = 18;
+      shape.moveTo(0, 0);
+      for (let i = 0; i <= segs; i++) {
+        const a = startAngle + (endAngle - startAngle) * (i / segs);
+        shape.lineTo(Math.cos(a) * r, Math.sin(a) * r);
+      }
+      shape.lineTo(0, 0);
+      shape.closePath();
+      return shape;
+    };
+
+    const sauceGeometry = new THREE.ExtrudeGeometry(buildWedgeShape(sauceR), {
+      depth: 0.14,
+      bevelEnabled: false,
+    });
+    sauceGeometry.rotateX(-Math.PI / 2);
+
+    const cheeseGeometry = new THREE.ExtrudeGeometry(buildWedgeShape(innerR), {
+      depth: 0.2,
       bevelEnabled: true,
       bevelThickness: 0.03,
-      bevelSize: 0.03,
+      bevelSize: 0.025,
       bevelSegments: 2,
-      curveSegments: 16,
     });
     cheeseGeometry.rotateX(-Math.PI / 2);
 
-    // Outer crust arc band
+    // Outer crust arc band (explicit points for guaranteed clean manifold)
     const crust = new THREE.Shape();
-    crust.absarc(0, 0, PIZZA_RADIUS + 0.18, startAngle, endAngle, false);
-    crust.absarc(0, 0, PIZZA_RADIUS - 0.2, endAngle, startAngle, true);
+    const outerR = PIZZA_RADIUS + 0.18;
+    const crustInnerR = PIZZA_RADIUS - 0.2;
+    const segs = 18;
+    for (let i = 0; i <= segs; i++) {
+      const a = startAngle + (endAngle - startAngle) * (i / segs);
+      const x = Math.cos(a) * outerR;
+      const y = Math.sin(a) * outerR;
+      if (i === 0) crust.moveTo(x, y);
+      else crust.lineTo(x, y);
+    }
+    for (let i = segs; i >= 0; i--) {
+      const a = startAngle + (endAngle - startAngle) * (i / segs);
+      crust.lineTo(Math.cos(a) * crustInnerR, Math.sin(a) * crustInnerR);
+    }
     crust.closePath();
 
     const crustGeometry = new THREE.ExtrudeGeometry(crust, {
-      depth: 0.32,
+      depth: 0.3,
       bevelEnabled: true,
       bevelThickness: 0.05,
-      bevelSize: 0.04,
+      bevelSize: 0.035,
       bevelSegments: 2,
-      curveSegments: 16,
     });
     crustGeometry.rotateX(-Math.PI / 2);
 
-    return { cheeseGeo: cheeseGeometry, crustGeo: crustGeometry };
+    return {
+      sauceGeo: sauceGeometry,
+      cheeseGeo: cheeseGeometry,
+      crustGeo: crustGeometry,
+    };
   }, [startAngle, endAngle]);
 
   // Dispose geometries cleanly on unmount / slice count change
   useEffect(() => {
     return () => {
+      sauceGeo.dispose();
       cheeseGeo.dispose();
       crustGeo.dispose();
     };
-  }, [cheeseGeo, crustGeo]);
+  }, [sauceGeo, cheeseGeo, crustGeo]);
 
-  // Two cute pepperoni positions per slice
+  // Pepperoni & cute basil leaf positions scaled to slice width
   const pepperoniPos1: [number, number, number] = [
-    Math.cos(midAngle) * 1.15,
-    0.26,
-    -Math.sin(midAngle) * 1.15,
+    Math.cos(midAngle) * 1.05,
+    0.24,
+    -Math.sin(midAngle) * 1.05,
   ];
   const pepperoniPos2: [number, number, number] = [
-    Math.cos(midAngle + sliceAngle * 0.16) * 1.85,
-    0.26,
-    -Math.sin(midAngle + sliceAngle * 0.16) * 1.85,
+    Math.cos(midAngle + sliceAngle * 0.14) * 1.8,
+    0.24,
+    -Math.sin(midAngle + sliceAngle * 0.14) * 1.8,
+  ];
+  const basilPos: [number, number, number] = [
+    Math.cos(midAngle - sliceAngle * 0.18) * 1.55,
+    0.245,
+    -Math.sin(midAngle - sliceAngle * 0.18) * 1.55,
   ];
 
   useFrame(({ clock }, delta) => {
@@ -147,13 +184,18 @@ export function PizzaSlice({
       }}
       onPointerDown={handlePointerDown}
     >
+      {/* Tomato Sauce Layer */}
+      <mesh geometry={sauceGeo} position={[0, -0.02, 0]} receiveShadow>
+        <meshStandardMaterial color="#dc2626" roughness={0.7} />
+      </mesh>
+
       {/* Cheese Wedge */}
       <mesh geometry={cheeseGeo} castShadow receiveShadow>
         <meshStandardMaterial
           color={isShaking && isSelected ? "#fca5a5" : isSelected ? "#fde047" : "#facc15"}
           emissive={isSelected ? "#ca8a04" : "#000000"}
-          emissiveIntensity={isSelected ? 0.25 : 0}
-          roughness={0.55}
+          emissiveIntensity={isSelected ? 0.28 : 0}
+          roughness={0.5}
         />
       </mesh>
 
@@ -167,12 +209,17 @@ export function PizzaSlice({
 
       {/* Toppings */}
       <mesh position={pepperoniPos1} castShadow>
-        <cylinderGeometry args={[0.24, 0.24, 0.06, 12]} />
-        <meshStandardMaterial color="#dc2626" roughness={0.6} />
+        <cylinderGeometry args={[0.23, 0.23, 0.06, 14]} />
+        <meshStandardMaterial color="#b91c1c" roughness={0.55} />
       </mesh>
       <mesh position={pepperoniPos2} castShadow>
-        <cylinderGeometry args={[0.18, 0.18, 0.06, 12]} />
-        <meshStandardMaterial color="#dc2626" roughness={0.6} />
+        <cylinderGeometry args={[0.17, 0.17, 0.06, 14]} />
+        <meshStandardMaterial color="#b91c1c" roughness={0.55} />
+      </mesh>
+      {/* Basil Leaf */}
+      <mesh position={basilPos} rotation={[0, midAngle, 0]}>
+        <boxGeometry args={[0.22, 0.03, 0.12]} />
+        <meshStandardMaterial color="#16a34a" roughness={0.65} />
       </mesh>
     </group>
   );

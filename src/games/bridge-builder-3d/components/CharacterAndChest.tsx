@@ -2,6 +2,7 @@
 
 import React, { useRef } from "react";
 import { useFrame } from "@react-three/fiber";
+import { RoundedBox } from "@react-three/drei";
 import * as THREE from "three";
 
 interface CharacterAndChestProps {
@@ -14,6 +15,8 @@ export function CharacterAndChest({
   chestOpen,
 }: CharacterAndChestProps) {
   const pipRef = useRef<THREE.Group>(null);
+  const leftArmRef = useRef<THREE.Mesh>(null);
+  const rightArmRef = useRef<THREE.Mesh>(null);
   const lidRef = useRef<THREE.Group>(null);
   const sparkleRef = useRef<THREE.Group>(null);
   const crossProgressRef = useRef(0);
@@ -29,29 +32,37 @@ export function CharacterAndChest({
           crossProgressRef.current + delta * 0.52
         );
         const p = crossProgressRef.current;
-        // Walk from x = -3.1 to x = +3.1 cleanly on top of grass (y = 0.375)
         const x = THREE.MathUtils.lerp(-3.1, 3.1, p);
-        // Cute hopping arc while crossing
-        const hop = Math.abs(Math.sin(p * Math.PI * 6)) * 0.38;
-        pipRef.current.position.set(x, 0.375 + hop, 0);
+        const hop = Math.abs(Math.sin(p * Math.PI * 6)) * 0.36;
+        pipRef.current.position.set(x, 0.38 + hop, 0);
         pipRef.current.rotation.y = Math.PI / 2;
         pipRef.current.rotation.z = Math.sin(p * Math.PI * 6) * 0.08;
+
+        // Swinging explorer arms while crossing
+        if (leftArmRef.current && rightArmRef.current) {
+          leftArmRef.current.rotation.x = Math.sin(p * Math.PI * 8) * 0.7;
+          rightArmRef.current.rotation.x = -Math.sin(p * Math.PI * 8) * 0.7;
+        }
       } else {
         crossProgressRef.current = 0;
-        // Friendly idle bounce on left cliff
         pipRef.current.position.set(
           -3.1,
-          0.375 + Math.abs(Math.sin(t * 2.5)) * 0.07,
+          0.38 + Math.abs(Math.sin(t * 2.4)) * 0.06,
           0
         );
-        pipRef.current.rotation.y = Math.PI / 2.4;
+        pipRef.current.rotation.y = Math.PI / 2.35;
         pipRef.current.rotation.z = 0;
+
+        if (leftArmRef.current && rightArmRef.current) {
+          leftArmRef.current.rotation.x = Math.sin(t * 2.4) * 0.12;
+          rightArmRef.current.rotation.x = -Math.sin(t * 2.4) * 0.12;
+        }
       }
     }
 
     // Animate Treasure Chest Lid
     if (lidRef.current) {
-      const targetAngle = chestOpen ? -Math.PI * 0.45 : 0;
+      const targetAngle = chestOpen ? -Math.PI * 0.48 : 0;
       lidRef.current.rotation.x = THREE.MathUtils.lerp(
         lidRef.current.rotation.x,
         targetAngle,
@@ -59,7 +70,7 @@ export function CharacterAndChest({
       );
     }
 
-    // Animate Floating Sparkles when chest opens
+    // Animate Floating Gold Sparkles when chest opens
     if (sparkleRef.current) {
       sparkleRef.current.visible = chestOpen;
       if (chestOpen) {
@@ -71,81 +82,146 @@ export function CharacterAndChest({
 
   return (
     <group>
-      {/* Cute Low-Poly Character ("Pip") grounded cleanly on top of grass */}
-      <group ref={pipRef} position={[-3.1, 0.375, 0]}>
-        {/* Feet resting on y = 0 */}
-        <mesh position={[-0.14, 0.07, 0.08]} castShadow>
-          <boxGeometry args={[0.18, 0.14, 0.28]} />
-          <meshStandardMaterial color="#ea580c" roughness={0.65} />
-        </mesh>
-        <mesh position={[0.14, 0.07, 0.08]} castShadow>
-          <boxGeometry args={[0.18, 0.14, 0.28]} />
-          <meshStandardMaterial color="#ea580c" roughness={0.65} />
-        </mesh>
-        {/* Body */}
+      {/* Cute Explorer Character ("Pip") grounded cleanly on grass (y = 0.38) */}
+      <group ref={pipRef} position={[-3.1, 0.38, 0]}>
+        {/* Explorer Boots */}
+        <RoundedBox args={[0.2, 0.14, 0.32]} radius={0.04} smoothness={2} position={[-0.14, 0.07, 0.06]} castShadow>
+          <meshStandardMaterial color="#78350f" roughness={0.65} />
+        </RoundedBox>
+        <RoundedBox args={[0.2, 0.14, 0.32]} radius={0.04} smoothness={2} position={[0.14, 0.07, 0.06]} castShadow>
+          <meshStandardMaterial color="#78350f" roughness={0.65} />
+        </RoundedBox>
+
+        {/* Blue Explorer Jacket / Overalls */}
         <mesh position={[0, 0.56, 0]} castShadow>
-          <capsuleGeometry args={[0.31, 0.28, 8, 12]} />
-          <meshStandardMaterial color="#3b82f6" roughness={0.48} />
+          <capsuleGeometry args={[0.29, 0.28, 12, 16]} />
+          <meshStandardMaterial color="#2563eb" roughness={0.5} />
         </mesh>
+        {/* Leather Belt + Gold Buckle */}
+        <mesh position={[0, 0.44, 0]}>
+          <cylinderGeometry args={[0.3, 0.3, 0.07, 16]} />
+          <meshStandardMaterial color="#78350f" roughness={0.6} />
+        </mesh>
+        <mesh position={[0, 0.44, 0.29]}>
+          <boxGeometry args={[0.12, 0.09, 0.04]} />
+          <meshStandardMaterial color="#fbbf24" metalness={0.7} roughness={0.28} />
+        </mesh>
+
+        {/* Tan Adventure Backpack */}
+        <RoundedBox args={[0.42, 0.42, 0.22]} radius={0.06} smoothness={2} position={[0, 0.58, -0.28]} castShadow>
+          <meshStandardMaterial color="#d97706" roughness={0.7} />
+        </RoundedBox>
+
+        {/* Little Swinging Arms */}
+        <mesh ref={leftArmRef} position={[-0.34, 0.62, 0.02]} rotation={[0, 0, 0.28]} castShadow>
+          <capsuleGeometry args={[0.08, 0.24, 6, 10]} />
+          <meshStandardMaterial color="#3b82f6" roughness={0.5} />
+        </mesh>
+        <mesh ref={rightArmRef} position={[0.34, 0.62, 0.02]} rotation={[0, 0, -0.28]} castShadow>
+          <capsuleGeometry args={[0.08, 0.24, 6, 10]} />
+          <meshStandardMaterial color="#3b82f6" roughness={0.5} />
+        </mesh>
+
         {/* Head */}
         <mesh position={[0, 1.12, 0]} castShadow>
-          <sphereGeometry args={[0.32, 16, 16]} />
-          <meshStandardMaterial color="#fde68a" roughness={0.55} />
+          <sphereGeometry args={[0.31, 24, 24]} />
+          <meshStandardMaterial color="#fde68a" roughness={0.58} />
         </mesh>
-        {/* Red Explorer Cap */}
-        <mesh position={[0, 1.33, 0]} castShadow>
-          <sphereGeometry args={[0.335, 16, 12, 0, Math.PI * 2, 0, Math.PI / 2]} />
-          <meshStandardMaterial color="#ef4444" roughness={0.45} />
-        </mesh>
-        {/* Eyes (facing +Z in local space, rotated toward bridge) */}
-        <mesh position={[-0.11, 1.14, 0.27]}>
+
+        {/* Rosy Cheeks */}
+        <mesh position={[-0.17, 1.07, 0.24]}>
           <sphereGeometry args={[0.055, 10, 10]} />
-          <meshBasicMaterial color="#1e293b" />
+          <meshBasicMaterial color="#fda4af" transparent opacity={0.7} />
         </mesh>
-        <mesh position={[0.11, 1.14, 0.27]}>
+        <mesh position={[0.17, 1.07, 0.24]}>
           <sphereGeometry args={[0.055, 10, 10]} />
-          <meshBasicMaterial color="#1e293b" />
+          <meshBasicMaterial color="#fda4af" transparent opacity={0.7} />
+        </mesh>
+
+        {/* Glossy Eyes with Catchlights */}
+        <mesh position={[-0.1, 1.16, 0.26]}>
+          <sphereGeometry args={[0.052, 12, 12]} />
+          <meshStandardMaterial color="#0f172a" roughness={0.15} metalness={0.2} />
+        </mesh>
+        <mesh position={[0.1, 1.16, 0.26]}>
+          <sphereGeometry args={[0.052, 12, 12]} />
+          <meshStandardMaterial color="#0f172a" roughness={0.15} metalness={0.2} />
+        </mesh>
+        <mesh position={[-0.085, 1.18, 0.305]}>
+          <sphereGeometry args={[0.018, 8, 8]} />
+          <meshBasicMaterial color="#ffffff" />
+        </mesh>
+        <mesh position={[0.115, 1.18, 0.305]}>
+          <sphereGeometry args={[0.018, 8, 8]} />
+          <meshBasicMaterial color="#ffffff" />
+        </mesh>
+
+        {/* Brimmed Red Explorer Cap */}
+        <mesh position={[0, 1.31, 0]} castShadow>
+          <sphereGeometry args={[0.325, 24, 14, 0, Math.PI * 2, 0, Math.PI / 2]} />
+          <meshStandardMaterial color="#dc2626" roughness={0.5} />
+        </mesh>
+        {/* Cap Visor */}
+        <mesh position={[0, 1.31, 0.24]} rotation={[0.15, 0, 0]} castShadow>
+          <boxGeometry args={[0.42, 0.05, 0.28]} />
+          <meshStandardMaterial color="#b91c1c" roughness={0.5} />
         </mesh>
       </group>
 
-      {/* Treasure Chest on Right Cliff */}
-      <group position={[4.15, 0.39, 0]} rotation={[0, -Math.PI / 5, 0]}>
-        {/* Chest Base */}
-        <mesh position={[0, 0.25, 0]} castShadow receiveShadow>
-          <boxGeometry args={[0.95, 0.52, 0.68]} />
-          <meshStandardMaterial color="#92400e" roughness={0.7} />
+      {/* Ornate Treasure Chest on Right Cliff */}
+      <group position={[4.18, 0.39, 0]} rotation={[0, -Math.PI / 5, 0]}>
+        {/* Dark Mahogany Chest Base */}
+        <RoundedBox args={[1.02, 0.56, 0.72]} radius={0.04} smoothness={2} position={[0, 0.28, 0]} castShadow receiveShadow>
+          <meshStandardMaterial color="#78350f" roughness={0.7} />
+        </RoundedBox>
+        {/* Glowing Gold Coin Pile Inside */}
+        <mesh position={[0, 0.44, 0]}>
+          <boxGeometry args={[0.84, 0.18, 0.56]} />
+          <meshStandardMaterial color="#fbbf24" metalness={0.8} roughness={0.22} />
         </mesh>
-        {/* Gold Trim Band */}
-        <mesh position={[0, 0.25, 0]}>
-          <boxGeometry args={[0.98, 0.12, 0.71]} />
-          <meshStandardMaterial color="#fbbf24" metalness={0.5} roughness={0.3} />
+        {/* Gold Side Bands */}
+        <mesh position={[-0.4, 0.28, 0]}>
+          <boxGeometry args={[0.08, 0.58, 0.75]} />
+          <meshStandardMaterial color="#f59e0b" metalness={0.75} roughness={0.28} />
         </mesh>
-        {/* Gold Lock */}
-        <mesh position={[0, 0.34, 0.36]}>
-          <boxGeometry args={[0.16, 0.2, 0.06]} />
-          <meshStandardMaterial color="#fde047" metalness={0.6} roughness={0.25} />
+        <mesh position={[0.4, 0.28, 0]}>
+          <boxGeometry args={[0.08, 0.58, 0.75]} />
+          <meshStandardMaterial color="#f59e0b" metalness={0.75} roughness={0.28} />
+        </mesh>
+        {/* Center Lock Plate */}
+        <mesh position={[0, 0.4, 0.37]}>
+          <boxGeometry args={[0.18, 0.22, 0.06]} />
+          <meshStandardMaterial color="#fde047" metalness={0.8} roughness={0.22} />
         </mesh>
 
-        {/* Hinged Lid */}
-        <group ref={lidRef} position={[0, 0.51, -0.34]}>
-          <mesh position={[0, 0.14, 0.34]} castShadow>
-            <boxGeometry args={[0.96, 0.28, 0.68]} />
-            <meshStandardMaterial color="#b45309" roughness={0.65} />
+        {/* Rounded Hinged Lid */}
+        <group ref={lidRef} position={[0, 0.55, -0.35]}>
+          <mesh position={[0, 0.1, 0.35]} rotation={[0, 0, Math.PI / 2]} castShadow>
+            <cylinderGeometry args={[0.36, 0.36, 1.0, 18, 1, false, 0, Math.PI]} />
+            <meshStandardMaterial color="#92400e" roughness={0.68} />
+          </mesh>
+          <mesh position={[-0.4, 0.1, 0.35]} rotation={[0, 0, Math.PI / 2]}>
+            <cylinderGeometry args={[0.375, 0.375, 0.08, 18, 1, false, 0, Math.PI]} />
+            <meshStandardMaterial color="#f59e0b" metalness={0.75} roughness={0.28} />
+          </mesh>
+          <mesh position={[0.4, 0.1, 0.35]} rotation={[0, 0, Math.PI / 2]}>
+            <cylinderGeometry args={[0.375, 0.375, 0.08, 18, 1, false, 0, Math.PI]} />
+            <meshStandardMaterial color="#f59e0b" metalness={0.75} roughness={0.28} />
           </mesh>
         </group>
 
-        {/* Victory Sparkles */}
+        {/* Victory Gold Sparkles */}
         <group ref={sparkleRef} position={[0, 1.15, 0]} visible={false}>
-          <mesh position={[0, 0.2, 0]}>
+          <mesh position={[0, 0.22, 0]}>
             <octahedronGeometry args={[0.24, 0]} />
             <meshBasicMaterial color="#fde047" />
           </mesh>
-          <mesh position={[-0.4, 0, 0.2]}>
+          <mesh position={[-0.42, 0.02, 0.22]}>
             <octahedronGeometry args={[0.14, 0]} />
             <meshBasicMaterial color="#fbbf24" />
           </mesh>
-          <mesh position={[0.4, 0.05, -0.15]}>
-            <octahedronGeometry args={[0.14, 0]} />
+          <mesh position={[0.42, 0.06, -0.15]}>
+            <octahedronGeometry args={[0.15, 0]} />
             <meshBasicMaterial color="#fef08a" />
           </mesh>
         </group>

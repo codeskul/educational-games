@@ -2,7 +2,7 @@
 
 import React, { useRef, useState } from "react";
 import { useFrame, type ThreeEvent } from "@react-three/fiber";
-import { Text } from "@react-three/drei";
+import { RoundedBox, Text } from "@react-three/drei";
 import * as THREE from "three";
 
 interface BridgePlankProps {
@@ -13,6 +13,13 @@ interface BridgePlankProps {
   disabled: boolean;
   onSelect: () => void;
 }
+
+const BOLT_OFFSETS: [number, number, number][] = [
+  [-0.78, 0.165, -0.48],
+  [0.78, 0.165, -0.48],
+  [-0.78, 0.165, 0.48],
+  [0.78, 0.165, 0.48],
+];
 
 export function BridgePlank({
   value,
@@ -82,6 +89,9 @@ export function BridgePlank({
     }
   };
 
+  const plankColor = isShaking && isPlaced ? "#f87171" : isPlaced ? "#d97706" : "#b45309";
+  const topColor = isShaking && isPlaced ? "#fca5a5" : isPlaced ? "#fbbf24" : "#d97706";
+
   return (
     <group
       ref={groupRef}
@@ -105,34 +115,50 @@ export function BridgePlank({
         <meshBasicMaterial transparent opacity={0} />
       </mesh>
 
-      {/* Wooden Plank Mesh */}
-      <mesh castShadow receiveShadow>
-        <boxGeometry args={[1.95, 0.24, 1.35]} />
-        <meshStandardMaterial
-          color={isShaking && isPlaced ? "#fca5a5" : isPlaced ? "#fbbf24" : "#d97706"}
-          roughness={0.65}
-        />
+      {/* Beveled Timber Plank Body */}
+      <RoundedBox args={[1.98, 0.26, 1.38]} radius={0.055} smoothness={3} castShadow receiveShadow>
+        <meshStandardMaterial color={plankColor} roughness={0.78} metalness={0.04} />
+      </RoundedBox>
+
+      {/* Sunlit Top Timber Decking Inset */}
+      <RoundedBox
+        args={[1.82, 0.04, 1.22]}
+        radius={0.03}
+        smoothness={2}
+        position={[0, 0.125, 0]}
+        receiveShadow
+      >
+        <meshStandardMaterial color={topColor} roughness={0.68} />
+      </RoundedBox>
+
+      {/* Subtle Plank Wood Grain Stripes */}
+      <mesh position={[0, 0.148, -0.32]}>
+        <boxGeometry args={[1.76, 0.008, 0.05]} />
+        <meshStandardMaterial color="#92400e" roughness={0.85} />
+      </mesh>
+      <mesh position={[0, 0.148, 0.32]}>
+        <boxGeometry args={[1.76, 0.008, 0.05]} />
+        <meshStandardMaterial color="#92400e" roughness={0.85} />
       </mesh>
 
-      {/* Subtle Wood Grain Trim */}
-      <mesh position={[0, 0.125, 0]}>
-        <boxGeometry args={[1.82, 0.02, 1.22]} />
-        <meshStandardMaterial
-          color={isPlaced ? "#fde68a" : "#f59e0b"}
-          roughness={0.7}
-        />
-      </mesh>
+      {/* Four Metallic Iron Bolts */}
+      {BOLT_OFFSETS.map((pos, idx) => (
+        <mesh key={idx} position={pos} castShadow>
+          <cylinderGeometry args={[0.055, 0.06, 0.04, 10]} />
+          <meshStandardMaterial color="#475569" metalness={0.75} roughness={0.35} />
+        </mesh>
+      ))}
 
       {/* Crisp Number Label lying flat above the plank surface (never clips!) */}
       <Text
-        position={[0, 0.175, 0]}
+        position={[0, 0.185, 0]}
         rotation={[-Math.PI / 2, 0, 0]}
         fontSize={0.82}
-        color="#ffffff"
+        color="#fffbeb"
         anchorX="center"
         anchorY="middle"
         outlineWidth={0.055}
-        outlineColor="#78350f"
+        outlineColor="#451a03"
         depthOffset={-1}
       >
         {value}

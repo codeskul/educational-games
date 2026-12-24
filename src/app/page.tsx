@@ -4,7 +4,13 @@ import React, { useEffect, useMemo, useState } from "react";
 import Link from "next/link";
 import { Volume2, VolumeX, Sparkles, Star, Play, Trophy, UserRound } from "lucide-react";
 import { getPublishedGames, type GameMetadata } from "@/config/gamesRegistry";
-import { useGameStore, type AgeGroup, loadStudentLocal } from "@/store/useGameStore";
+import {
+  useGameStore,
+  type AgeGroup,
+  loadStudentLocal,
+  loadGuestProgressLocal,
+  type GuestProgressMap,
+} from "@/store/useGameStore";
 import { speakText, stopSpeaking } from "@/components/game-shell/VoicePrompt";
 import { StudentPickerModal } from "@/components/StudentPickerModal";
 import { VoicePickerButton } from "@/components/VoicePickerButton";
@@ -26,22 +32,26 @@ const FILTER_PILLS: { label: FilterOption; emoji: string; color: string }[] = [
 export default function GameLobbyPage() {
   const [selectedFilter, setSelectedFilter] = useState<FilterOption>("All");
   const [pickerOpen, setPickerOpen] = useState(false);
+  const [guestProgress, setGuestProgress] = useState<GuestProgressMap>({});
 
   const isMuted = useGameStore((s) => s.isMuted);
   const toggleMute = useGameStore((s) => s.toggleMute);
   const stars = useGameStore((s) => s.stars);
   const activeStudent = useGameStore((s) => s.activeStudent);
   const setActiveStudent = useGameStore((s) => s.setActiveStudent);
+  const refreshActiveStudent = useGameStore((s) => s.refreshActiveStudent);
 
-  // Hydrate saved student on load, or pop up "Who's Playing?" modal
+  // Hydrate saved student (and sync latest progress from MongoDB), or pop up picker
   useEffect(() => {
+    setGuestProgress(loadGuestProgressLocal());
     const cached = loadStudentLocal();
     if (cached) {
       setActiveStudent(cached);
+      refreshActiveStudent();
     } else {
       setPickerOpen(true);
     }
-  }, [setActiveStudent]);
+  }, [setActiveStudent, refreshActiveStudent]);
 
   const handleSelectStudent = (student: StudentProfile) => {
     setActiveStudent(student);
@@ -51,6 +61,32 @@ export default function GameLobbyPage() {
   };
 
   const publishedGames = useMemo(() => getPublishedGames(), []);
+
+  // Helper to get saved progress for any game (MongoDB student or guest localStorage)
+  const progressMap = useMemo<GuestProgressMap>(() => {
+    if (activeStudent?.gamesPlayed) {
+      return activeStudent.gamesPlayed;
+    }
+    return guestProgress;
+  }, [activeStudent, guestProgress]);
+
+  // Most recently played game for one-tap "Continue Playing" banner
+  const lastPlayedGame = useMemo(() => {
+    let best: { game: GameMetadata; rounds: number; stars: number; lastPlayedAt: string } | null = null;
+    for (const game of publishedGames) {
+      const entry = progressMap[game.slug];
+      if (!entry || entry.rounds <= 0) continue;
+      if (!best || entry.lastPlayedAt > best.lastPlayedAt) {
+        best = {
+          game,
+          rounds: entry.rounds,
+          stars: entry.stars,
+          lastPlayedAt: entry.lastPlayedAt,
+        };
+      }
+    }
+    return best;
+  }, [publishedGames, progressMap]);
 
   const filteredGames = useMemo(() => {
     if (selectedFilter === "All") return publishedGames;
@@ -172,6 +208,42 @@ export default function GameLobbyPage() {
           </div>
         </header>
 
+        {/* Continue Playing Banner (Resume right where the student left off!) */}
+        {lastPlayedGame && (
+          <section aria-label="Continue playing" className="mb-7">
+            <Link
+              href={`/play/${lastPlayedGame.game.slug}`}
+              onClick={() => {
+                sfx.unlock();
+                sfx.playPop();
+                stopSpeaking();
+              }}
+              className="group flex flex-wrap items-center justify-between gap-4 rounded-[2rem] bg-gradient-to-r from-indigo-500 via-sky-500 to-teal-500 p-4 sm:p-5 text-white shadow-xl border-4 border-white hover:scale-[1.01] active:scale-[0.99] transition-all"
+            >
+              <div className="flex items-center gap-4">
+                <span className="flex items-center justify-center w-16 h-16 rounded-2xl bg-white/25 text-4xl shadow-inner group-hover:scale-110 transition-transform">
+                  {lastPlayedGame.game.emoji}
+                </span>
+                <div>
+                  <span className="inline-block rounded-full bg-amber-300 text-amber-950 px-3 py-0.5 text-xs font-black uppercase tracking-wide mb-1">
+                    Continue Playing
+                  </span>
+                  <h2 className="text-xl sm:text-2xl font-black leading-tight">
+                    {lastPlayedGame.game.title}
+                  </h2>
+                  <p className="text-sm font-bold text-sky-100">
+                    Next: Round {lastPlayedGame.rounds + 1} • ⭐ {lastPlayedGame.stars} earned
+                  </p>
+                </div>
+              </div>
+              <div className="flex items-center gap-2 rounded-full bg-white text-sky-700 px-6 py-3 font-black text-lg shadow-md group-hover:bg-amber-50 transition-colors">
+                <Play className="w-6 h-6 fill-sky-600" />
+                <span>Resume</span>
+              </div>
+            </Link>
+          </section>
+        )}
+
         {/* Visual Age-Group Filter Pills */}
         <section aria-label="Filter games by grade" className="mb-8">
           <div className="flex flex-wrap items-center gap-3">
@@ -207,6 +279,11 @@ export default function GameLobbyPage() {
           ) : (
             <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 gap-6 sm:gap-8">
               {filteredGames.map((game) => {
+                const entry = progressMap[game.slug];
+                const savedRounds = entry?.rounds ?? 0;
+                const savedStars = entry?.stars ?? 0;
+                const nextRoundNum = savedRounds + 1;
+
                 const playHref =
                   selectedFilter !== "All"
                     ? `/play/${game.slug}?age=${encodeURIComponent(selectedFilter)}`
@@ -267,7 +344,13 @@ export default function GameLobbyPage() {
                         </p>
                       </div>
 
-                      {/* Giant Touch-Friendly Play Button */}
+                      {/* Giant Touch-Friendly Play / Resume Button */}
+                      {savedRounds > 0 && (
+                        <div className="flex items-center justify-between text-xs font-black text-sky-800 bg-sky-50 border border-sky-200 rounded-xl px-3 py-1.5 mb-2.5">
+                          <span>Round {nextRoundNum} next</span>
+                          <span>⭐ {savedStars}</span>
+                        </div>
+                      )}
                       <Link
                         href={playHref}
                         onClick={() => {
@@ -278,7 +361,11 @@ export default function GameLobbyPage() {
                         className="flex items-center justify-center gap-3 w-full rounded-2xl bg-gradient-to-r from-emerald-400 to-teal-500 hover:from-emerald-500 hover:to-teal-600 py-4 text-white font-black text-xl shadow-lg border-b-4 border-teal-700 active:translate-y-0.5 active:border-b-0 transition-all"
                       >
                         <Play className="w-7 h-7 fill-white" />
-                        <span>Play Now!</span>
+                        <span>
+                          {savedRounds > 0
+                            ? `Resume Round ${nextRoundNum}`
+                            : "Play Now!"}
+                        </span>
                       </Link>
                     </div>
                   </div>

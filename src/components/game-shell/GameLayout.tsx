@@ -17,6 +17,7 @@ import * as THREE from "three";
 import { useGameStore } from "@/store/useGameStore";
 import { sfx } from "@/lib/soundEffects";
 import { VoicePrompt, stopSpeaking } from "./VoicePrompt";
+import { AutoFitCamera } from "./ResponsiveCamera";
 
 interface GameLayoutProps {
   title: string;
@@ -26,6 +27,7 @@ interface GameLayoutProps {
   skyColor?: string;
   headerExtra?: React.ReactNode;
   overlayAction?: React.ReactNode;
+  disableAutoFitCamera?: boolean;
 }
 
 export function GameLayout({
@@ -36,6 +38,7 @@ export function GameLayout({
   skyColor = "#bae6fd",
   headerExtra,
   overlayAction,
+  disableAutoFitCamera = false,
 }: GameLayoutProps) {
   const stars = useGameStore((s) => s.stars);
   const round = useGameStore((s) => s.round);
@@ -50,6 +53,7 @@ export function GameLayout({
   const setActiveGameTitle = useGameStore((s) => s.setActiveGameTitle);
   const setActiveGameSlug = useGameStore((s) => s.setActiveGameSlug);
   const hydrateStudent = useGameStore((s) => s.hydrateStudent);
+  const resumeRoundForGame = useGameStore((s) => s.resumeRoundForGame);
   const activeStudent = useGameStore((s) => s.activeStudent);
   const resetSession = useGameStore((s) => s.resetSession);
 
@@ -61,6 +65,7 @@ export function GameLayout({
     setActiveGameTitle(title);
     if (params?.slug) {
       setActiveGameSlug(params.slug);
+      resumeRoundForGame(params.slug);
     }
     return () => {
       stopSpeaking();
@@ -71,7 +76,15 @@ export function GameLayout({
         glRef.current = null;
       }
     };
-  }, [title, params?.slug, hydrateStudent, setActiveGameTitle, setActiveGameSlug, resetSession]);
+  }, [
+    title,
+    params?.slug,
+    hydrateStudent,
+    setActiveGameTitle,
+    setActiveGameSlug,
+    resumeRoundForGame,
+    resetSession,
+  ]);
 
   const handleStartTap = () => {
     sfx.unlock();
@@ -118,109 +131,122 @@ export function GameLayout({
         className="w-full h-full touch-none"
       >
         <color attach="background" args={[skyColor]} />
+        <AutoFitCamera
+          basePosition={cameraPosition}
+          enabled={!disableAutoFitCamera}
+        />
         {children}
       </Canvas>
 
-      {/* Top 2D HUD Bar */}
-      <header className="pointer-events-none fixed top-0 left-0 right-0 z-20 flex flex-wrap items-center justify-between gap-3 p-3 sm:p-5">
-        {/* Left: Back to Lobby + Game Title */}
-        <div className="pointer-events-auto flex items-center gap-2 sm:gap-3">
-          <Link
-            href="/"
-            onClick={() => {
-              sfx.playPop();
-              stopSpeaking();
-            }}
-            aria-label="Back to Game Lobby"
-            className="flex items-center gap-2 rounded-full bg-white/95 px-4 py-3 sm:px-5 sm:py-3.5 text-slate-800 font-extrabold shadow-lg border-2 border-slate-200 hover:bg-amber-50 hover:border-amber-300 active:scale-95 transition-all"
-          >
-            <ArrowLeft className="w-6 h-6 text-sky-600 stroke-[2.75]" />
-            <span className="hidden sm:inline text-base">Lobby</span>
-          </Link>
+      {/* Top 2D HUD Bar — compact single row on phones, airy on tablets & desktops */}
+      <header className="pointer-events-none fixed top-0 left-0 right-0 z-20 flex flex-col gap-2 p-2.5 sm:p-4 lg:p-5">
+        <div className="flex items-center justify-between gap-2 w-full">
+          {/* Left: Back to Lobby + Game Title (desktop) */}
+          <div className="pointer-events-auto flex items-center gap-2 shrink-0">
+            <Link
+              href="/"
+              onClick={() => {
+                sfx.playPop();
+                stopSpeaking();
+              }}
+              aria-label="Back to Game Lobby"
+              className="flex items-center justify-center gap-2 rounded-full bg-white/95 min-w-[44px] min-h-[44px] px-3 py-2.5 sm:px-4 sm:py-3 text-slate-800 font-extrabold shadow-lg border-2 border-slate-200 hover:bg-amber-50 hover:border-amber-300 active:scale-95 transition-all"
+            >
+              <ArrowLeft className="w-5 h-5 sm:w-6 sm:h-6 text-sky-600 stroke-[2.75]" />
+              <span className="hidden lg:inline text-base">Lobby</span>
+            </Link>
 
-          <div className="hidden md:flex items-center gap-2 rounded-full bg-white/90 backdrop-blur px-4 py-2.5 shadow-md border-2 border-white">
-            <span className="text-lg font-black text-slate-800">{title}</span>
-            <span className="rounded-full bg-sky-100 text-sky-800 px-2.5 py-0.5 text-xs font-extrabold">
-              Round {round}
-            </span>
-          </div>
-        </div>
-
-        {/* Center: Optional Game-Specific Controls (e.g. Level Selector) */}
-        {headerExtra && (
-          <div className="pointer-events-auto flex items-center">
-            {headerExtra}
-          </div>
-        )}
-
-        {/* Right: Active Student Badge, Star Counter, Replay Audio, Mute Toggle */}
-        <div className="pointer-events-auto flex items-center gap-2 sm:gap-3">
-          {activeStudent && (
-            <div className="hidden sm:flex items-center gap-1.5 rounded-full bg-white/90 px-3.5 py-2 shadow-md border-2 border-white">
-              <span className="text-xl">{activeStudent.avatarEmoji}</span>
-              <span className="text-sm font-black text-slate-800">
-                {activeStudent.name}
+            <div className="flex items-center gap-1.5 sm:gap-2 rounded-full bg-white/90 backdrop-blur px-3 py-2 sm:px-4 sm:py-2.5 shadow-md border-2 border-white">
+              <span className="hidden xl:inline text-lg font-black text-slate-800">{title}</span>
+              <span className="rounded-full bg-sky-100 text-sky-800 px-2.5 py-0.5 text-xs font-extrabold whitespace-nowrap">
+                Round {round}
               </span>
+            </div>
+          </div>
+
+          {/* Center: Optional Grade Switcher (inline on tablet/desktop) */}
+          {headerExtra && (
+            <div className="pointer-events-auto hidden md:flex items-center shrink-0">
+              {headerExtra}
             </div>
           )}
 
-          {/* Star Counter */}
-          <div
-            aria-label={`${stars} stars earned`}
-            className="flex items-center gap-2 rounded-full bg-amber-400 px-4 py-2.5 sm:px-5 sm:py-3 text-amber-950 font-black shadow-lg border-2 border-amber-200"
-          >
-            <Star className="w-6 h-6 fill-white text-white drop-shadow" />
-            <span className="text-xl sm:text-2xl leading-none">{stars}</span>
-          </div>
-
-          {/* Replay Audio Button */}
-          <button
-            type="button"
-            onClick={handleReplayAudio}
-            aria-label="Replay voice instruction"
-            className="flex items-center justify-center gap-1.5 rounded-full bg-sky-500 hover:bg-sky-400 active:scale-95 text-white font-extrabold px-4 py-3 sm:px-5 sm:py-3.5 shadow-lg border-2 border-sky-300 transition-all cursor-pointer"
-          >
-            <RotateCcw className="w-5 h-5 sm:w-6 sm:h-6 stroke-[2.75]" />
-            <span className="hidden sm:inline text-base">Hear Again</span>
-          </button>
-
-          {/* Mute Toggle */}
-          <button
-            type="button"
-            onClick={handleToggleMute}
-            aria-label={isMuted ? "Unmute sound" : "Mute sound"}
-            className={`flex items-center justify-center rounded-full p-3 sm:p-3.5 shadow-lg border-2 active:scale-95 transition-all cursor-pointer ${
-              isMuted
-                ? "bg-rose-500 border-rose-300 text-white"
-                : "bg-white/95 border-slate-200 text-slate-800 hover:bg-slate-50"
-            }`}
-          >
-            {isMuted ? (
-              <VolumeX className="w-6 h-6 stroke-[2.5]" />
-            ) : (
-              <Volume2 className="w-6 h-6 text-emerald-600 stroke-[2.5]" />
+          {/* Right: Active Student, Star Counter, Replay Audio, Mute Toggle */}
+          <div className="pointer-events-auto flex items-center gap-1.5 sm:gap-2.5 shrink-0">
+            {activeStudent && (
+              <div className="flex items-center gap-1.5 rounded-full bg-white/90 px-2.5 py-2 sm:px-3.5 shadow-md border-2 border-white">
+                <span className="text-lg sm:text-xl leading-none">{activeStudent.avatarEmoji}</span>
+                <span className="hidden lg:inline text-sm font-black text-slate-800 max-w-[90px] truncate">
+                  {activeStudent.name}
+                </span>
+              </div>
             )}
-          </button>
+
+            {/* Star Counter */}
+            <div
+              aria-label={`${stars} stars earned`}
+              className="flex items-center gap-1.5 rounded-full bg-amber-400 px-3 py-2 sm:px-4 sm:py-2.5 text-amber-950 font-black shadow-lg border-2 border-amber-200 min-h-[44px]"
+            >
+              <Star className="w-5 h-5 fill-white text-white drop-shadow" />
+              <span className="text-lg sm:text-xl leading-none">{stars}</span>
+            </div>
+
+            {/* Replay Audio Button */}
+            <button
+              type="button"
+              onClick={handleReplayAudio}
+              aria-label="Replay voice instruction"
+              className="flex items-center justify-center gap-1.5 rounded-full bg-sky-500 hover:bg-sky-400 active:scale-95 text-white font-extrabold min-w-[44px] min-h-[44px] px-3 py-2.5 sm:px-4 shadow-lg border-2 border-sky-300 transition-all cursor-pointer"
+            >
+              <RotateCcw className="w-5 h-5 stroke-[2.75]" />
+              <span className="hidden lg:inline text-sm">Hear Again</span>
+            </button>
+
+            {/* Mute Toggle */}
+            <button
+              type="button"
+              onClick={handleToggleMute}
+              aria-label={isMuted ? "Unmute sound" : "Mute sound"}
+              className={`flex items-center justify-center rounded-full min-w-[44px] min-h-[44px] p-2.5 shadow-lg border-2 active:scale-95 transition-all cursor-pointer ${
+                isMuted
+                  ? "bg-rose-500 border-rose-300 text-white"
+                  : "bg-white/95 border-slate-200 text-slate-800 hover:bg-slate-50"
+              }`}
+            >
+              {isMuted ? (
+                <VolumeX className="w-5 h-5 stroke-[2.5]" />
+              ) : (
+                <Volume2 className="w-5 h-5 text-emerald-600 stroke-[2.5]" />
+              )}
+            </button>
+          </div>
         </div>
+
+        {/* Mobile Grade Switcher Row (compact & centered under top icons on <md screens) */}
+        {headerExtra && (
+          <div className="pointer-events-auto flex md:hidden justify-center w-full">
+            {headerExtra}
+          </div>
+        )}
       </header>
 
       {/* Optional Game-Specific Floating Action Button above Speech Banner */}
       {audioUnlocked && overlayAction && (
-        <div className="pointer-events-none fixed bottom-20 left-0 right-0 z-20 flex justify-center px-4">
-          <div className="pointer-events-auto">{overlayAction}</div>
+        <div className="pointer-events-none fixed bottom-16 sm:bottom-20 left-0 right-0 z-20 flex justify-center px-3">
+          <div className="pointer-events-auto max-w-full">{overlayAction}</div>
         </div>
       )}
 
       {/* Bottom Speech Bubble Banner (Non-blocking, clickable to replay) */}
       {audioUnlocked && currentInstruction && (
-        <div className="pointer-events-none fixed bottom-3 left-0 right-0 z-20 flex justify-center px-4">
+        <div className="pointer-events-none fixed bottom-2.5 sm:bottom-3 left-0 right-0 z-20 flex justify-center px-3">
           <button
             type="button"
             onClick={handleReplayAudio}
-            className="pointer-events-auto flex items-center gap-2.5 rounded-full bg-white/95 hover:bg-white px-5 py-2.5 shadow-xl border-2 border-sky-200 text-slate-800 font-extrabold text-sm sm:text-base active:scale-95 transition-all cursor-pointer"
+            className="pointer-events-auto flex items-center gap-2 rounded-full bg-white/95 hover:bg-white px-4 py-2 sm:px-5 sm:py-2.5 shadow-xl border-2 border-sky-200 text-slate-800 font-extrabold text-xs sm:text-base max-w-[96vw] text-left active:scale-95 transition-all cursor-pointer"
           >
-            <Volume2 className="w-5 h-5 text-sky-500 shrink-0" />
-            <span>{currentInstruction}</span>
+            <Volume2 className="w-4 h-4 sm:w-5 sm:h-5 text-sky-500 shrink-0" />
+            <span className="line-clamp-2 leading-snug">{currentInstruction}</span>
           </button>
         </div>
       )}
